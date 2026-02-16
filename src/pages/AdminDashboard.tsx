@@ -7,7 +7,7 @@ import { formatTime, getCategoryColor, calculateDuration } from '../utils/timeUt
 import { useNavigate } from 'react-router-dom'
 
 export default function AdminDashboard() {
-  const { user, signOut } = useAuthStore()
+  const { signOut } = useAuthStore()
   const navigate = useNavigate()
   const [employees, setEmployees] = useState<User[]>([])
   const [selectedEmployee, setSelectedEmployee] = useState<string>('')

@@ -197,7 +197,7 @@ export default function EmployeeDashboard() {
 
   const resumeTask = async (taskId: string) => {
     try {
-      const { data: entryData, error: entryError } = await supabase
+      const { error: entryError } = await supabase
         .from('time_entries')
         .insert({
           task_id: taskId,

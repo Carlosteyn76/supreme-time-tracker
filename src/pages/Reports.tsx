@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
 import { User } from '../types'
-import { LogOut, Download, Calendar, FileSpreadsheet, FileText, Eye } from 'lucide-react'
+import { LogOut, Calendar, FileSpreadsheet, FileText, Eye } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { generateReportData, exportToExcel, exportToPDF, ReportData } from '../utils/reportUtils'
 
 export default function Reports() {
-  const { user, signOut } = useAuthStore()
+  const { signOut } = useAuthStore()
   const navigate = useNavigate()
   const [employees, setEmployees] = useState<User[]>([])
   const [reportType, setReportType] = useState<'daily' | 'monthly'>('daily')
