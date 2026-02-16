@@ -19,17 +19,29 @@ export const useAuthStore = create<AuthState>((set) => ({
   setLoading: (loading) => set({ loading }),
   
   signIn: async (username: string, password: string) => {
+    console.log('Attempting login for username:', username)
+    console.log('Supabase URL:', import.meta.env.VITE_SUPABASE_URL)
+    
     const { data: users, error } = await supabase
       .from('users')
       .select('*')
       .eq('username', username)
       .single()
 
+    console.log('Query result:', { users, error })
+
     if (error || !users) {
+      console.error('Login error:', error)
       throw new Error('Invalid credentials')
     }
 
+    console.log('User found:', users.username)
+    console.log('Password from DB:', users.password_hash)
+    console.log('Password entered:', password)
+    
     const passwordMatch = password === users.password_hash
+
+    console.log('Password match:', passwordMatch)
 
     if (!passwordMatch) {
       throw new Error('Invalid credentials')
