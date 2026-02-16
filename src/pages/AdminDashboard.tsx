@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
 import { User, Task, TimeEntry } from '../types'
-import { LogOut, FileText, RefreshCw } from 'lucide-react'
+import { LogOut, FileText, RefreshCw, Users } from 'lucide-react'
 import { formatTime, getCategoryColor, calculateDuration } from '../utils/timeUtils'
 import { useNavigate } from 'react-router-dom'
 
@@ -83,6 +83,11 @@ export default function AdminDashboard() {
     loadEmployeeTasks(employeeId)
   }
 
+  const handleLogout = async () => {
+    await signOut()
+    navigate('/login')
+  }
+
   const calculateTaskTime = (taskId: string) => {
     const entries = timeEntries.filter(e => e.task_id === taskId)
     let total = 0
@@ -136,18 +141,25 @@ export default function AdminDashboard() {
           </div>
           <div className="flex gap-3">
             <button
-              onClick={() => navigate('/reports')}
-              className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 flex items-center"
+              onClick={() => navigate('/users')}
+              className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition duration-200 flex items-center"
             >
-              <FileText className="w-5 h-5 mr-2" />
+              <Users className="w-4 h-4 mr-2" />
+              Users
+            </button>
+            <button
+              onClick={() => navigate('/reports')}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition duration-200 flex items-center"
+            >
+              <FileText className="w-4 h-4 mr-2" />
               Reports
             </button>
             <button
-              onClick={() => signOut()}
-              className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 flex items-center"
+              onClick={handleLogout}
+              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition duration-200 flex items-center"
             >
-              <LogOut className="w-5 h-5 mr-2" />
-              Sign Out
+              <LogOut className="w-4 h-4 mr-2" />
+              Logout
             </button>
           </div>
         </div>

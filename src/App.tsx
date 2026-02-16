@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import EmployeeDashboard from './pages/EmployeeDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import Reports from './pages/Reports'
+import UserManagement from './pages/UserManagement'
 
 function App() {
   const { user, loading, checkAuth } = useAuthStore()
@@ -50,6 +51,15 @@ function App() {
           element={
             <ProtectedRoute requireAdmin>
               <Reports />
+            </ProtectedRoute>
+          }
+        />
+        
+        <Route
+          path="/users"
+          element={
+            <ProtectedRoute requireAdmin>
+              <UserManagement />
             </ProtectedRoute>
           }
         />

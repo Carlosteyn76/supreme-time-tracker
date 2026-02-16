@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
 import { User } from '../types'
-import { LogOut, Calendar, FileSpreadsheet, FileText, Eye } from 'lucide-react'
+import { LogOut, Calendar, FileSpreadsheet, FileText, Eye, Users } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { generateReportData, exportToExcel, exportToPDF, ReportData } from '../utils/reportUtils'
@@ -278,7 +278,14 @@ export default function Reports() {
               onClick={() => navigate('/admin')}
               className="bg-gray-700 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg transition duration-200"
             >
-              Back to Dashboard
+              Dashboard
+            </button>
+            <button
+              onClick={() => navigate('/users')}
+              className="bg-purple-600 hover:bg-purple-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200 flex items-center"
+            >
+              <Users className="w-5 h-5 mr-2" />
+              Users
             </button>
             <button
               onClick={() => signOut()}
