@@ -20,6 +20,7 @@ export default function AdminDashboard() {
   const [ratingTaskId, setRatingTaskId] = useState<string | null>(null)
   const [ratingValue, setRatingValue] = useState<QualityRating>('acceptable')
   const [ratingComment, setRatingComment] = useState('')
+  const [completedTasksDays, setCompletedTasksDays] = useState(7)
 
   useEffect(() => {
     loadEmployees()
@@ -67,14 +68,17 @@ export default function AdminDashboard() {
 
       setTasks(tasksData || [])
 
-      // Load completed tasks from today for rating
-      const today = new Date().toISOString().split('T')[0]
+      // Load completed tasks from the last N days for rating
+      const daysAgo = new Date()
+      daysAgo.setDate(daysAgo.getDate() - completedTasksDays)
+      const cutoffDate = daysAgo.toISOString().split('T')[0]
+      
       const { data: completedData } = await supabase
         .from('tasks')
         .select('*')
         .eq('user_id', employeeId)
         .eq('status', 'completed')
-        .gte('updated_at', today)
+        .gte('updated_at', cutoffDate)
         .order('updated_at', { ascending: false })
 
       setCompletedTasks(completedData || [])
@@ -335,7 +339,23 @@ export default function AdminDashboard() {
 
             {completedTasks.length > 0 && (
               <div className="mt-8">
-                <h2 className="text-2xl font-bold text-white mb-4">Completed Tasks (Today)</h2>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-2xl font-bold text-white">Completed Tasks</h2>
+                  <select
+                    value={completedTasksDays}
+                    onChange={(e) => {
+                      setCompletedTasksDays(Number(e.target.value))
+                      loadEmployeeTasks(selectedEmployee)
+                    }}
+                    className="px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value={1}>Today</option>
+                    <option value={7}>Last 7 days</option>
+                    <option value={14}>Last 14 days</option>
+                    <option value={30}>Last 30 days</option>
+                    <option value={90}>Last 90 days</option>
+                  </select>
+                </div>
                 <div className="space-y-3">
                   {completedTasks.map(task => (
                     <div key={task.id} className="bg-gray-800 rounded-lg p-4 border border-gray-700">
@@ -346,6 +366,9 @@ export default function AdminDashboard() {
                               {task.category.toUpperCase()}
                             </span>
                             {getRatingBadge(task.quality_rating)}
+                            <span className="text-gray-400 text-xs">
+                              {new Date(task.updated_at).toLocaleDateString()} {new Date(task.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
                           </div>
                           <p className="text-white font-medium mb-1">{task.description}</p>
                           {task.training_type && (
