@@ -27,6 +27,12 @@ export interface ReportData {
     lateStarts: number
     overtimeDays: number
     totalDays: number
+    qualityRatings: {
+      excellent: number
+      acceptable: number
+      nonConforming: number
+      unrated: number
+    }
   }
 }
 
@@ -173,6 +179,14 @@ function calculateSummary(
     }
   })
 
+  // Calculate quality ratings
+  const qualityRatings = {
+    excellent: tasks.filter(t => t.quality_rating === 'excellent').length,
+    acceptable: tasks.filter(t => t.quality_rating === 'acceptable').length,
+    nonConforming: tasks.filter(t => t.quality_rating === 'non-conforming').length,
+    unrated: tasks.filter(t => t.status === 'completed' && !t.quality_rating).length,
+  }
+
   return {
     totalHours: totalSeconds / 3600,
     productionHours: productionSeconds / 3600,
@@ -182,6 +196,7 @@ function calculateSummary(
     lateStarts,
     overtimeDays,
     totalDays: sessions.length,
+    qualityRatings,
   }
 }
 
@@ -208,6 +223,12 @@ export function exportToExcel(reportData: ReportData, reportType: 'daily' | 'mon
     ['Total Days Worked:', reportData.summary.totalDays],
     ['Late Starts:', reportData.summary.lateStarts],
     ['Overtime Days:', reportData.summary.overtimeDays],
+    [''],
+    ['Quality Ratings'],
+    ['Excellent:', reportData.summary.qualityRatings.excellent],
+    ['Acceptable:', reportData.summary.qualityRatings.acceptable],
+    ['Non-conforming:', reportData.summary.qualityRatings.nonConforming],
+    ['Unrated:', reportData.summary.qualityRatings.unrated],
   ]
   const summarySheet = XLSX.utils.aoa_to_sheet(summaryData)
   XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary')
@@ -249,12 +270,13 @@ export function exportToExcel(reportData: ReportData, reportType: 'daily' | 'mon
 
   // Task Time Entries sheet
   const timeEntriesData = [
-    ['Category', 'Description', 'Training Type', 'Start Time', 'End Time', 'Duration'],
+    ['Category', 'Description', 'Training Type', 'Start Time', 'End Time', 'Duration', 'Quality Rating', 'Comment'],
     ...reportData.tasks.flatMap(task => {
       const taskEntries = reportData.timeEntries.filter(e => e.task_id === task.id)
       return taskEntries.map(entry => {
         const startTime = new Date(entry.start_time)
         const endTime = entry.end_time ? new Date(entry.end_time) : null
+        const rating = task.quality_rating ? task.quality_rating.charAt(0).toUpperCase() + task.quality_rating.slice(1) : 'Not Rated'
         return [
           task.category,
           task.description,
@@ -262,6 +284,8 @@ export function exportToExcel(reportData: ReportData, reportType: 'daily' | 'mon
           startTime.toLocaleString(),
           endTime ? endTime.toLocaleString() : 'In Progress',
           formatDuration(entry.duration_seconds || 0),
+          rating,
+          task.rating_comment || '-',
         ]
       })
     }),
@@ -306,6 +330,12 @@ export function exportToPDF(reportData: ReportData, reportType: 'daily' | 'month
       ['Total Days Worked', reportData.summary.totalDays.toString()],
       ['Late Starts', reportData.summary.lateStarts.toString()],
       ['Overtime Days', reportData.summary.overtimeDays.toString()],
+      ['', ''],
+      ['Quality Ratings', ''],
+      ['Excellent', reportData.summary.qualityRatings.excellent.toString()],
+      ['Acceptable', reportData.summary.qualityRatings.acceptable.toString()],
+      ['Non-conforming', reportData.summary.qualityRatings.nonConforming.toString()],
+      ['Unrated', reportData.summary.qualityRatings.unrated.toString()],
     ],
   })
 
@@ -354,19 +384,21 @@ export function exportToPDF(reportData: ReportData, reportType: 'daily' | 'month
 
   autoTable(doc, {
     startY: 25,
-    head: [['Category', 'Description', 'Training', 'Start Time', 'End Time', 'Duration']],
+    head: [['Category', 'Description', 'Training', 'Start Time', 'End Time', 'Duration', 'Rating']],
     body: reportData.tasks.flatMap(task => {
       const taskEntries = reportData.timeEntries.filter(e => e.task_id === task.id)
       return taskEntries.map(entry => {
         const startTime = new Date(entry.start_time)
         const endTime = entry.end_time ? new Date(entry.end_time) : null
+        const rating = task.quality_rating ? task.quality_rating.charAt(0).toUpperCase() + task.quality_rating.slice(1) : 'Not Rated'
         return [
           task.category,
-          task.description.substring(0, 30) + (task.description.length > 30 ? '...' : ''),
+          task.description.substring(0, 20) + (task.description.length > 20 ? '...' : ''),
           task.training_type || '-',
           startTime.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
           endTime ? endTime.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : 'In Progress',
           formatDuration(entry.duration_seconds || 0),
+          rating,
         ]
       })
     }),

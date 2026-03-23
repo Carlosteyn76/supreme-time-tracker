@@ -4,6 +4,8 @@ export type TaskCategory = 'production' | 'maintenance' | 'break' | 'education'
 
 export type TaskStatus = 'active' | 'paused' | 'completed'
 
+export type QualityRating = 'excellent' | 'acceptable' | 'non-conforming'
+
 export type EntryType = 'active' | 'paused'
 
 export interface User {
@@ -21,6 +23,10 @@ export interface Task {
   description: string
   training_type?: string
   status: TaskStatus
+  quality_rating?: QualityRating
+  rating_comment?: string
+  rated_by?: string
+  rated_at?: string
   created_at: string
   updated_at: string
 }

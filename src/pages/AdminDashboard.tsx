@@ -1,20 +1,25 @@
 import { useState, useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
-import { User, Task, TimeEntry } from '../types'
-import { LogOut, FileText, RefreshCw, Users } from 'lucide-react'
+import { User, Task, TimeEntry, QualityRating } from '../types'
+import { LogOut, FileText, RefreshCw, Users, Star, CheckCircle, AlertTriangle } from 'lucide-react'
 import { formatTime, getCategoryColor, calculateDuration } from '../utils/timeUtils'
 import { useNavigate } from 'react-router-dom'
 
 export default function AdminDashboard() {
   const { signOut } = useAuthStore()
   const navigate = useNavigate()
+  const { user } = useAuthStore()
   const [employees, setEmployees] = useState<User[]>([])
   const [selectedEmployee, setSelectedEmployee] = useState<string>('')
   const [tasks, setTasks] = useState<Task[]>([])
+  const [completedTasks, setCompletedTasks] = useState<Task[]>([])
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [lastRefresh, setLastRefresh] = useState(new Date())
+  const [ratingTaskId, setRatingTaskId] = useState<string | null>(null)
+  const [ratingValue, setRatingValue] = useState<QualityRating>('acceptable')
+  const [ratingComment, setRatingComment] = useState('')
 
   useEffect(() => {
     loadEmployees()
@@ -52,6 +57,7 @@ export default function AdminDashboard() {
 
   const loadEmployeeTasks = async (employeeId: string) => {
     try {
+      // Load active/paused tasks
       const { data: tasksData } = await supabase
         .from('tasks')
         .select('*')
@@ -60,6 +66,18 @@ export default function AdminDashboard() {
         .order('created_at', { ascending: false })
 
       setTasks(tasksData || [])
+
+      // Load completed tasks from today for rating
+      const today = new Date().toISOString().split('T')[0]
+      const { data: completedData } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', employeeId)
+        .eq('status', 'completed')
+        .gte('updated_at', today)
+        .order('updated_at', { ascending: false })
+
+      setCompletedTasks(completedData || [])
 
       if (tasksData && tasksData.length > 0) {
         const taskIds = tasksData.map(t => t.id)
@@ -86,6 +104,78 @@ export default function AdminDashboard() {
   const handleLogout = async () => {
     await signOut()
     navigate('/login')
+  }
+
+  const openRatingModal = (taskId: string, currentRating?: QualityRating, currentComment?: string) => {
+    setRatingTaskId(taskId)
+    setRatingValue(currentRating || 'acceptable')
+    setRatingComment(currentComment || '')
+  }
+
+  const closeRatingModal = () => {
+    setRatingTaskId(null)
+    setRatingValue('acceptable')
+    setRatingComment('')
+  }
+
+  const submitRating = async () => {
+    if (!ratingTaskId || !user) return
+
+    try {
+      const { error } = await supabase
+        .from('tasks')
+        .update({
+          quality_rating: ratingValue,
+          rating_comment: ratingComment,
+          rated_by: user.id,
+          rated_at: new Date().toISOString()
+        })
+        .eq('id', ratingTaskId)
+
+      if (error) throw error
+
+      await loadEmployeeTasks(selectedEmployee)
+      closeRatingModal()
+      alert('Rating saved successfully!')
+    } catch (error) {
+      console.error('Error saving rating:', error)
+      alert('Error saving rating')
+    }
+  }
+
+  const getRatingIcon = (rating?: QualityRating) => {
+    if (!rating) return null
+    switch (rating) {
+      case 'excellent':
+        return <Star className="w-4 h-4 text-green-500" />
+      case 'acceptable':
+        return <CheckCircle className="w-4 h-4 text-blue-500" />
+      case 'non-conforming':
+        return <AlertTriangle className="w-4 h-4 text-red-500" />
+    }
+  }
+
+  const getRatingBadge = (rating?: QualityRating) => {
+    if (!rating) return <span className="text-gray-400 text-sm">Not rated</span>
+    
+    const badges = {
+      excellent: 'bg-green-900/50 text-green-200 border-green-500',
+      acceptable: 'bg-blue-900/50 text-blue-200 border-blue-500',
+      'non-conforming': 'bg-red-900/50 text-red-200 border-red-500'
+    }
+
+    const labels = {
+      excellent: 'Excellent',
+      acceptable: 'Acceptable',
+      'non-conforming': 'Non-conforming'
+    }
+
+    return (
+      <span className={`px-2 py-1 rounded-full text-xs font-semibold border ${badges[rating]} flex items-center gap-1`}>
+        {getRatingIcon(rating)}
+        {labels[rating]}
+      </span>
+    )
   }
 
   const calculateTaskTime = (taskId: string) => {
@@ -242,9 +332,98 @@ export default function AdminDashboard() {
                 <p className="text-gray-400 text-lg">No active or paused tasks for this employee</p>
               </div>
             )}
+
+            {completedTasks.length > 0 && (
+              <div className="mt-8">
+                <h2 className="text-2xl font-bold text-white mb-4">Completed Tasks (Today)</h2>
+                <div className="space-y-3">
+                  {completedTasks.map(task => (
+                    <div key={task.id} className="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className={`${getCategoryColor(task.category)} text-white text-xs font-semibold px-2 py-1 rounded`}>
+                              {task.category.toUpperCase()}
+                            </span>
+                            {getRatingBadge(task.quality_rating)}
+                          </div>
+                          <p className="text-white font-medium mb-1">{task.description}</p>
+                          {task.training_type && (
+                            <p className="text-purple-300 text-sm">Training: {task.training_type}</p>
+                          )}
+                          {task.rating_comment && (
+                            <p className="text-gray-400 text-sm mt-2 italic">"{task.rating_comment}"</p>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => openRatingModal(task.id, task.quality_rating, task.rating_comment)}
+                          className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm transition duration-200"
+                        >
+                          {task.quality_rating ? 'Edit Rating' : 'Rate Task'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
+
+      {/* Rating Modal */}
+      {ratingTaskId && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6">
+            <h3 className="text-xl font-bold text-white mb-4">Rate Task Quality</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-2">
+                  Quality Rating
+                </label>
+                <select
+                  value={ratingValue}
+                  onChange={(e) => setRatingValue(e.target.value as QualityRating)}
+                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="excellent">🌟 Excellent</option>
+                  <option value="acceptable">✓ Acceptable</option>
+                  <option value="non-conforming">⚠️ Non-conforming</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-2">
+                  Comment (Optional)
+                </label>
+                <textarea
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                  placeholder="Add feedback or notes..."
+                  rows={3}
+                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  onClick={submitRating}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200"
+                >
+                  Save Rating
+                </button>
+                <button
+                  onClick={closeRatingModal}
+                  className="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg transition duration-200"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

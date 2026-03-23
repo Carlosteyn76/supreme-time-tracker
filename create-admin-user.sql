@@ -3,9 +3,9 @@
 
 INSERT INTO users (username, password_hash, full_name, role)
 VALUES (
-  'admin',                          -- Username (change if you want)
-  'admin123',                       -- Password (change this!)
-  'Administrator',                  -- Full name (change to your name)
+  'Carlo',                          -- Username (change if you want)
+  '54@Klooft',                       -- Password (change this!)
+  'Carlo Steyn',                  -- Full name (change to your name)
   'admin'                           -- Role (keep as admin)
 );
 
@@ -13,7 +13,7 @@ VALUES (
 -- In production, you should hash passwords properly
 -- For now, this will let you log in with:
 --   Username: admin
---   Password: admin123
+--   Password: 54@Klooft
 
 -- To create additional employee users, run:
 -- INSERT INTO users (username, password_hash, full_name, role)

@@ -1,19 +1,22 @@
 import { useState, useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
-import { Task, TimeEntry, WorkSession, TaskCategory } from '../types'
+import { Task, TimeEntry, WorkSession, TaskCategory, QualityRating } from '../types'
 import TaskCard from '../components/TaskCard'
 import CreateTaskModal from '../components/CreateTaskModal'
-import { LogOut, Plus, Clock } from 'lucide-react'
+import { LogOut, Plus, Clock, Star, CheckCircle, AlertTriangle, AlertCircle } from 'lucide-react'
 import { getDayOfWeek } from '../utils/timeUtils'
 
 export default function EmployeeDashboard() {
   const { user, signOut } = useAuthStore()
   const [tasks, setTasks] = useState<Task[]>([])
+  const [completedTasks, setCompletedTasks] = useState<Task[]>([])
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([])
   const [workSession, setWorkSession] = useState<WorkSession | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [idleMinutes, setIdleMinutes] = useState(0)
+  const [lastActivityTime, setLastActivityTime] = useState<Date | null>(null)
 
   useEffect(() => {
     if (user) {
@@ -45,6 +48,17 @@ export default function EmployeeDashboard() {
 
       setTasks(tasksData || [])
 
+      // Load completed tasks from today
+      const { data: completedData } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('status', 'completed')
+        .gte('updated_at', today)
+        .order('updated_at', { ascending: false })
+
+      setCompletedTasks(completedData || [])
+
       if (tasksData && tasksData.length > 0) {
         const taskIds = tasksData.map(t => t.id)
         const { data: entriesData } = await supabase
@@ -55,12 +69,62 @@ export default function EmployeeDashboard() {
 
         setTimeEntries(entriesData || [])
       }
+
+      // Calculate last activity time for idle detection
+      calculateLastActivity(tasksData || [], completedData || [])
     } catch (error) {
       console.error('Error loading data:', error)
     } finally {
       setLoading(false)
     }
   }
+
+  const calculateLastActivity = (activeTasks: Task[], completedTasksList: Task[]) => {
+    const allTasks = [...activeTasks, ...completedTasksList]
+    if (allTasks.length === 0) {
+      setLastActivityTime(null)
+      return
+    }
+
+    // Find most recent activity (task pause/complete time)
+    const mostRecentTask = allTasks.reduce((latest, task) => {
+      const taskTime = new Date(task.updated_at)
+      const latestTime = new Date(latest.updated_at)
+      return taskTime > latestTime ? task : latest
+    })
+
+    setLastActivityTime(new Date(mostRecentTask.updated_at))
+  }
+
+  // Idle time monitoring
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!workSession || workSession.end_of_day || !lastActivityTime) {
+        setIdleMinutes(0)
+        return
+      }
+
+      // Check if there are any active tasks
+      const hasActiveTasks = tasks.some(t => t.status === 'active')
+      
+      // Don't show idle warning if there's an active break task
+      const hasActiveBreak = tasks.some(t => t.status === 'active' && t.category === 'break')
+      
+      if (hasActiveTasks || hasActiveBreak) {
+        setIdleMinutes(0)
+        return
+      }
+
+      // Calculate idle time
+      const now = new Date()
+      const idleMs = now.getTime() - lastActivityTime.getTime()
+      const idleMins = Math.floor(idleMs / 60000)
+      
+      setIdleMinutes(idleMins)
+    }, 30000) // Check every 30 seconds
+
+    return () => clearInterval(interval)
+  }, [workSession, lastActivityTime, tasks])
 
   const startDay = async () => {
     if (!user) return
@@ -248,10 +312,65 @@ export default function EmployeeDashboard() {
     }
   }
 
+  const getRatingIcon = (rating?: QualityRating) => {
+    if (!rating) return null
+    switch (rating) {
+      case 'excellent':
+        return <Star className="w-4 h-4 text-green-500" />
+      case 'acceptable':
+        return <CheckCircle className="w-4 h-4 text-blue-500" />
+      case 'non-conforming':
+        return <AlertTriangle className="w-4 h-4 text-red-500" />
+    }
+  }
+
+  const getRatingBadge = (rating?: QualityRating) => {
+    if (!rating) return null
+    
+    const badges = {
+      excellent: 'bg-green-900/50 text-green-200 border-green-500',
+      acceptable: 'bg-blue-900/50 text-blue-200 border-blue-500',
+      'non-conforming': 'bg-red-900/50 text-red-200 border-red-500'
+    }
+
+    const labels = {
+      excellent: 'Excellent',
+      acceptable: 'Acceptable',
+      'non-conforming': 'Non-conforming'
+    }
+
+    return (
+      <span className={`px-2 py-1 rounded-full text-xs font-semibold border ${badges[rating]} flex items-center gap-1`}>
+        {getRatingIcon(rating)}
+        {labels[rating]}
+      </span>
+    )
+  }
+
+  const getRatingStats = () => {
+    const stats = {
+      excellent: 0,
+      acceptable: 0,
+      'non-conforming': 0,
+      unrated: 0
+    }
+
+    completedTasks.forEach(task => {
+      if (task.quality_rating) {
+        stats[task.quality_rating]++
+      } else {
+        stats.unrated++
+      }
+    })
+
+    return stats
+  }
+
   const activeTasks = tasks.filter(t => t.status === 'active')
   const pausedTasks = tasks.filter(t => t.status === 'paused')
   const activeProductionCount = activeTasks.filter(t => t.category === 'production').length
   const hasExclusiveTask = activeTasks.some(t => ['maintenance', 'break', 'education'].includes(t.category))
+  const ratingStats = getRatingStats()
 
   if (loading) {
     return (
@@ -334,6 +453,72 @@ export default function EmployeeDashboard() {
           </div>
         )}
 
+        {/* Idle Time Warning */}
+        {idleMinutes >= 6 && workSession?.start_of_day && !workSession?.end_of_day && (
+          <div className={`rounded-lg p-4 mb-6 border-2 ${
+            idleMinutes >= 10 
+              ? 'bg-red-900/50 border-red-500 animate-pulse' 
+              : 'bg-yellow-900/50 border-yellow-500'
+          }`}>
+            <div className="flex items-center gap-3">
+              <AlertCircle className={`w-6 h-6 ${idleMinutes >= 10 ? 'text-red-300' : 'text-yellow-300'}`} />
+              <div className="flex-1">
+                <h3 className={`font-bold ${idleMinutes >= 10 ? 'text-red-200' : 'text-yellow-200'}`}>
+                  {idleMinutes >= 10 ? '⚠️ CRITICAL: No Active Task' : '⚠️ Warning: No Active Task'}
+                </h3>
+                <p className={`text-sm ${idleMinutes >= 10 ? 'text-red-300' : 'text-yellow-300'}`}>
+                  No activity for {idleMinutes} minutes - Please start or resume a task
+                </p>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className={`${
+                  idleMinutes >= 10 ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-600 hover:bg-yellow-700'
+                } text-white font-semibold py-2 px-4 rounded-lg transition duration-200`}
+              >
+                Create Task
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Performance Summary */}
+        {completedTasks.length > 0 && (
+          <div className="bg-gray-800 rounded-lg p-6 mb-8">
+            <h3 className="text-xl font-bold text-white mb-4">Today's Performance</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-green-900/30 border border-green-500 rounded-lg p-4 text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <Star className="w-5 h-5 text-green-500" />
+                </div>
+                <p className="text-2xl font-bold text-green-200">{ratingStats.excellent}</p>
+                <p className="text-xs text-green-300">Excellent</p>
+              </div>
+              <div className="bg-blue-900/30 border border-blue-500 rounded-lg p-4 text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <CheckCircle className="w-5 h-5 text-blue-500" />
+                </div>
+                <p className="text-2xl font-bold text-blue-200">{ratingStats.acceptable}</p>
+                <p className="text-xs text-blue-300">Acceptable</p>
+              </div>
+              <div className="bg-red-900/30 border border-red-500 rounded-lg p-4 text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <AlertTriangle className="w-5 h-5 text-red-500" />
+                </div>
+                <p className="text-2xl font-bold text-red-200">{ratingStats['non-conforming']}</p>
+                <p className="text-xs text-red-300">Non-conforming</p>
+              </div>
+              <div className="bg-gray-700 border border-gray-500 rounded-lg p-4 text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <Clock className="w-5 h-5 text-gray-400" />
+                </div>
+                <p className="text-2xl font-bold text-gray-200">{ratingStats.unrated}</p>
+                <p className="text-xs text-gray-300">Pending Rating</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-2xl font-bold text-white">Tasks</h2>
           <button
@@ -393,6 +578,43 @@ export default function EmployeeDashboard() {
         {tasks.length === 0 && workSession?.start_of_day && !workSession?.end_of_day && (
           <div className="bg-gray-800 rounded-lg p-8 text-center">
             <p className="text-gray-400 text-lg">No active tasks. Create a task to get started.</p>
+          </div>
+        )}
+
+        {/* Completed Tasks with Ratings */}
+        {completedTasks.length > 0 && (
+          <div className="mt-8">
+            <h3 className="text-xl font-semibold text-white mb-4">Completed Tasks (Today)</h3>
+            <div className="space-y-3">
+              {completedTasks.map(task => (
+                <div key={task.id} className="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-gray-400 text-sm">
+                          {task.category.toUpperCase()}
+                        </span>
+                        {getRatingBadge(task.quality_rating)}
+                      </div>
+                      <p className="text-white font-medium mb-1">{task.description}</p>
+                      {task.training_type && (
+                        <p className="text-purple-300 text-sm">Training: {task.training_type}</p>
+                      )}
+                      {task.rating_comment && (
+                        <div className="mt-2 bg-gray-700/50 rounded p-2">
+                          <p className="text-gray-300 text-sm italic">
+                            <span className="font-semibold">Feedback:</span> "{task.rating_comment}"
+                          </p>
+                        </div>
+                      )}
+                      {!task.quality_rating && (
+                        <p className="text-gray-400 text-sm mt-2">⏳ Awaiting quality rating from supervisor</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
